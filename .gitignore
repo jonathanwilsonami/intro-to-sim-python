@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.quarto/
+*_files/
+# rendered outputs (remove these lines if you want PDFs on GitHub)
+*.pdf
+part1/part1_simulations.xlsx
+
+data/

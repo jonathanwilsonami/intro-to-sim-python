@@ -1,0 +1,74 @@
+---
+title: "OR 542 Term Project – Part 2: Investment Simulator"
+author: "Jonathan M Wilson"
+format:
+  pdf:
+    toc: false
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| label: setup
+import sys
+sys.path.append("..")
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sim_utils import make_rng
+
+rng = make_rng()
+INITIAL = 1_000_000
+N_REPS = 100
+```
+
+# Model
+
+Annual return rates (independent each year):
+
+- Fund A: Uniform(-40%, 60%)
+- Fund B: Normal(7%, 3%²)
+- Fund C: Uniform(6%, 8%)
+
+```{python}
+# TODO
+```
+
+# (a) Fund A for 3 years
+
+```{python}
+# TODO
+```
+
+# (b) Funds B and C, and comparison
+
+```{python}
+# TODO
+```
+
+# (c) 5 and 10 year horizons
+
+```{python}
+# TODO
+```
+
+# (d) Mixed portfolios: A/C 50-50 and B/C 60-40
+
+```{python}
+# TODO
+```
+
+# (e) A/B/C 50-30-20
+
+```{python}
+# TODO
+```
+
+# (f) Recommendation
+
+```{python}
+# TODO
+```

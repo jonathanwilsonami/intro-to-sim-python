@@ -1,0 +1,95 @@
+---
+title: "OR 542 Term Project – Part 1"
+author: "Jonathan M Wilson"
+format:
+  pdf:
+    toc: false
+execute:
+  echo: true # show code in the PDF
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| label: setup
+import sys
+sys.path.append("..") # lets us import sim_utils from the project root
+
+import numpy as np
+import pandas as pd
+from scipy import stats
+from sim_utils import load_cfrn, make_rng
+
+u_cfrn = load_cfrn() # the 20 CFRN values
+rng = make_rng() # our rand()
+
+# Each problem adds its results table here; at the end we write them
+# all to one Excel file (one sheet per table).
+excel_sheets = {}
+```
+
+# Problem 1: X ~ EXP(0.02)
+
+## (a) Using CFRN
+
+```{python}
+# TODO
+```
+
+## (b) Using rand()
+
+```{python}
+# TODO
+```
+
+# Problem 2: Demand D ~ Uniform(5, 15), stock = 10 lb
+
+## (a) Using CFRN (20 values)
+
+```{python}
+# TODO
+```
+
+## (b) Using rand() (200 values)
+
+```{python}
+# TODO
+```
+
+# Problem 3: One share each of four stocks, Xi ~ N(25, 10²)
+
+## (a) Using CFRN (5 runs)
+
+```{python}
+# TODO
+```
+
+## (b) Using rand() (200 runs)
+
+```{python}
+# TODO
+```
+
+# Problem 4: Four shares of stock 1
+
+## (a) Using CFRN (20 values)
+
+```{python}
+# TODO
+```
+
+## (b) Using rand() (200 runs)
+
+```{python}
+# TODO
+```
+
+```{python}
+#| label: export-excel
+#| echo: false
+# Write every table collected above into one Excel workbook.
+if excel_sheets:
+    with pd.ExcelWriter("part1_simulations.xlsx") as writer:
+        for sheet_name, table in excel_sheets.items():
+            table.to_excel(writer, sheet_name=sheet_name, index=False)
+```
