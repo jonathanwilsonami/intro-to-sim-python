@@ -5,7 +5,7 @@ format:
   pdf:
     toc: false
 execute:
-  echo: true # show code in the PDF
+  echo: true 
   warning: false
 jupyter: python3
 ---
@@ -13,7 +13,7 @@ jupyter: python3
 ```{python}
 #| label: setup
 import sys
-sys.path.append("..") # lets us import sim_utils from the project root
+sys.path.append("..") 
 
 import numpy as np
 import pandas as pd
@@ -22,74 +22,304 @@ from sim_utils import load_cfrn, make_rng
 
 u_cfrn = load_cfrn() # the 20 CFRN values
 rng = make_rng() # our rand()
-
-# Each problem adds its results table here; at the end we write them
-# all to one Excel file (one sheet per table).
-excel_sheets = {}
 ```
 
 # Problem 1: X ~ EXP(0.02)
 
+In parts (a) and (b), we use the following equation to turn each number $U$
+into an exponential random number $X$:
+
+$$
+X = -\frac{\ln(U)}{\lambda}
+$$
+
+where $U \sim \text{Unif}(0, 1)$ and $\lambda = 0.02$ is the rate. In (a), $U$ comes from the
+20 CFRN values; in (b), from 20 random numbers.
+
 ## (a) Using CFRN
 
 ```{python}
-# TODO
+rate = 0.02
+
+x_cfrn = -np.log(u_cfrn) / rate
+
+# Show all 20 values
+p1a = pd.DataFrame({"U": u_cfrn, "X": x_cfrn}, index=range(1, 21))
+
+print(f"Average of X:            {x_cfrn.mean():.3f}")
+# Note: added the ddof=1 to get the sample standard 
+# deviation so n-1.
+print(f"Standard deviation of X: {x_cfrn.std(ddof=1):.3f}")
+
+p1a.round(3)
+
 ```
 
 ## (b) Using rand()
 
 ```{python}
-# TODO
+# 20 random U values - non-CFRN 
+u_rand = rng.random(20)
+x_rand = -np.log(u_rand) / rate
+
+p1b = pd.DataFrame({"U": u_rand, "X": x_rand}, index=range(1, 21))
+
+print(f"Average of X:            {x_rand.mean():.3f}")
+print(f"Standard deviation of X: {x_rand.std(ddof=1):.3f}")
+
+p1b.round(3)
 ```
 
 # Problem 2: Demand D ~ Uniform(5, 15), stock = 10 lb
 
+Demand is uniform on $(5, 15)$, so with $a = 5$ and $b = 15$ we generate it from $U$ using
+
+$$
+D = a + (b - a)U = 5 + 10U
+$$
+
+We have 10 pounds in stock, so the weight sold is
+
+$$
+X = \min(10, D)
+$$
+
+Coding X this way accounts for both under and over stocking.
+
+The stock meets the demand when $D \le 10$. The product sells for \$5 per pound, so the
+revenue is
+
+$$
+R = 5X
+$$ 
+
 ## (a) Using CFRN (20 values)
 
 ```{python}
-# TODO
+a = 5
+b = 15
+stock = 10
+price = 5
+
+# Demand
+d_cfrn = a + (b - a) * u_cfrn
+
+# Weight sold
+sold_cfrn = np.minimum(stock, d_cfrn)
+
+# Revenue
+rev_cfrn = price * sold_cfrn
+
+# Show all 20 values
+p2a = pd.DataFrame({"U": u_cfrn, "D": d_cfrn, "X": sold_cfrn, 
+"R": rev_cfrn},index=range(1, 21))
+
+# (i) Probability the stock meets the demand
+prob_cfrn = np.mean(d_cfrn <= stock)
+
+# (ii) Expected weight sold
+mean_cfrn = sold_cfrn.mean()
+
+# (iii) Variance of the weight sold (ddof=1 for the sample variance)
+var_cfrn = sold_cfrn.var(ddof=1)
+
+print(f"(i)   P(D <= 10): {prob_cfrn:.3f}")
+print(f"(ii)  E[X]:       {mean_cfrn:.3f}")
+print(f"(iii) Var(X):     {var_cfrn:.3f}")
+
+# (iv) Expected total revenue
+mean_rev_cfrn = rev_cfrn.mean()
+
+# (v) Variance of total revenue
+var_rev_cfrn = rev_cfrn.var(ddof=1)
+
+print(f"(iv)  E[R]:       {mean_rev_cfrn:.3f}")
+print(f"(v)   Var(R):     {var_rev_cfrn:.3f}")
+
+p2a.round(3)
 ```
 
 ## (b) Using rand() (200 values)
 
 ```{python}
-# TODO
+# 200 random U values
+u_rand2 = rng.random(200)
+
+# Demand and weight sold
+d_rand = a + (b - a) * u_rand2
+sold_rand = np.minimum(stock, d_rand)
+
+# Revenue
+rev_rand = price * sold_rand
+
+# Show the first 20 of the 200 values
+p2b = pd.DataFrame({"U": u_rand2, "D": d_rand, "X": sold_rand, 
+"R": rev_rand}, index=range(1, 201))
+
+# (i) Probability the stock meets the demand
+prob_rand = np.mean(d_rand <= stock)
+
+# (ii) Expected weight sold
+mean_rand = sold_rand.mean()
+
+# (iii) Variance of the weight sold (ddof=1 for the sample variance)
+var_rand = sold_rand.var(ddof=1)
+
+print(f"(i)   P(D <= 10): {prob_rand:.3f}")
+print(f"(ii)  E[X]:       {mean_rand:.3f}")
+print(f"(iii) Var(X):     {var_rand:.3f}")
+
+# (iv) Expected total revenue
+mean_rev_rand = rev_rand.mean()
+
+# (v) Variance of total revenue
+var_rev_rand = rev_rand.var(ddof=1)
+
+print(f"(iv)  E[R]:       {mean_rev_rand:.3f}")
+print(f"(v)   Var(R):     {var_rev_rand:.3f}")
+
+p2b.head(20).round(3)
 ```
 
 # Problem 3: One share each of four stocks, Xi ~ N(25, 10²)
 
 ## (a) Using CFRN (5 runs)
 
+Each $X_i$ is generated from its own $U_i$ with the inverse normal CDF $\Phi^{-1}$:
+
+$$
+X_i = 25 + 10\,\Phi^{-1}(U_i), \qquad Y = X_1 + X_2 + X_3 + X_4
+$$
+
+The 20 CFRN values are used in order, four per run, giving 5 runs.
+
 ```{python}
-# TODO
+mu = 25
+sigma = 10
+
+# Take the 20 CFRN values in order
+# We do this so that we do not use the same for each X_i, which
+#  would our assumptions of independence.
+u_p3 = u_cfrn.reshape(5, 4)
+
+# Inverse transform: U -> standard normal Z -> stock price X
+x_p3 = mu + sigma * stats.norm.ppf(u_p3)
+
+# Y = total value of the four stocks in each run
+y_p3 = x_p3.sum(axis=1)
+
+# (i) Mean and variance of Y
+mean_p3 = y_p3.mean()
+var_p3 = y_p3.var(ddof=1)
+
+# (ii) Probability Y is more than $120
+prob_p3 = np.mean(y_p3 > 120)
+
+print(f"(i)  Mean of Y:     {mean_p3:.3f}")
+print(f"     Variance of Y: {var_p3:.3f}")
+print(f"     Std. dev of Y: {y_p3.std(ddof=1):.3f}")
+print(f"(ii) P(Y > 120):    {prob_p3:.3f}")
+
+# Show all 5 runs
+p3a = pd.DataFrame(u_p3, columns=["U1", "U2", "U3", "U4"], index=range(1, 6))
+p3a[["X1", "X2", "X3", "X4"]] = x_p3
+p3a["Y"] = y_p3
+p3a.round(3)
 ```
 
 ## (b) Using rand() (200 runs)
 
+We repeat part (a) with 200 runs. Each run uses 4 new random numbers $U_1, U_2, U_3, U_4$,
+one for each stock. The first 20 of the 200 runs are shown below.
+
 ```{python}
-# TODO
+# 200 runs x 4 stocks of random U values
+u_p3b = rng.random((200, 4))
+
+# Inverse transform: U -> standard normal Z -> stock price X
+x_p3b = mu + sigma * stats.norm.ppf(u_p3b)
+
+# Y = total value of the four stocks in each run
+y_p3b = x_p3b.sum(axis=1)
+
+# (i) Mean and variance of Y
+mean_p3b = y_p3b.mean()
+var_p3b = y_p3b.var(ddof=1)
+
+# (ii) Probability Y is more than $120
+prob_p3b = np.mean(y_p3b > 120)
+
+print(f"(i)  Mean of Y:     {mean_p3b:.3f}")
+print(f"     Variance of Y: {var_p3b:.3f}")
+print(f"     Std. dev of Y: {y_p3b.std(ddof=1):.3f}")
+print(f"(ii) P(Y > 120):    {prob_p3b:.3f}")
+
+# Show the first 20 of the 200 runs
+p3b = pd.DataFrame(u_p3b, columns=["U1", "U2", "U3", "U4"], index=range(1, 201))
+p3b[["X1", "X2", "X3", "X4"]] = x_p3b
+p3b.loc[:, "Y"] = y_p3b
+p3b.head(20).round(3)
 ```
 
 # Problem 4: Four shares of stock 1
 
 ## (a) Using CFRN (20 values)
 
+We generate 20 values of $X$ with the same equation as Problem 3. The total value of four
+shares of stock 1 is $4X$.
+
 ```{python}
-# TODO
+# Inverse transform: U -> standard normal Z -> price of stock 1
+x1_p4 = mu + sigma * stats.norm.ppf(u_cfrn)
+
+# Total value of four shares of stock 1
+total_p4 = 4 * x1_p4
+
+# (i) Mean and variance of the total value
+mean_p4 = total_p4.mean()
+var_p4 = total_p4.var(ddof=1)
+
+# (ii) Probability the total value is more than $120
+prob_p4 = np.mean(total_p4 > 120)
+
+print(f"(i)  Mean of T:     {mean_p4:.3f}")
+print(f"     Variance of T: {var_p4:.3f}")
+print(f"     Std. dev of T: {total_p4.std(ddof=1):.3f}")
+print(f"(ii) P(T > 120):    {prob_p4:.3f}")
+
+# Show all 20 values
+p4a = pd.DataFrame({"U": u_cfrn, "X": x1_p4, "4X": total_p4}, index=range(1, 21))
+p4a.round(3)
 ```
 
 ## (b) Using rand() (200 runs)
 
-```{python}
-# TODO
-```
+We repeat part (a) with 200 random numbers $U$ instead of the 20 CFRN values.
+The first 20 of the 200 runs are shown below.
 
 ```{python}
-#| label: export-excel
-#| echo: false
-# Write every table collected above into one Excel workbook.
-if excel_sheets:
-    with pd.ExcelWriter("part1_simulations.xlsx") as writer:
-        for sheet_name, table in excel_sheets.items():
-            table.to_excel(writer, sheet_name=sheet_name, index=False)
+# 200 random U values
+u_p4b = rng.random(200)
+
+# Inverse transform: U -> standard normal Z -> price of stock 1
+x1_p4b = mu + sigma * stats.norm.ppf(u_p4b)
+
+# Total value of four shares of stock 1
+total_p4b = 4 * x1_p4b
+
+# (i) Mean and variance of the total value
+mean_p4b = total_p4b.mean()
+var_p4b = total_p4b.var(ddof=1)
+
+# (ii) Probability the total value is more than $120
+prob_p4b = np.mean(total_p4b > 120)
+
+print(f"(i)  Mean of T:     {mean_p4b:.3f}")
+print(f"     Variance of T: {var_p4b:.3f}")
+print(f"     Std. dev of T: {total_p4b.std(ddof=1):.3f}")
+print(f"(ii) P(T > 120):    {prob_p4b:.3f}")
+
+# Show the first 20 of the 200 runs
+p4b = pd.DataFrame({"U": u_p4b, "X": x1_p4b, "4X": total_p4b}, index=range(1, 201))
+p4b.head(20).round(3)
 ```
