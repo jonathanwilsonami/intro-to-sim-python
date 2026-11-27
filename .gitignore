@@ -4,7 +4,6 @@ __pycache__/
 .quarto/
 *_files/
 # rendered outputs (remove these lines if you want PDFs on GitHub)
-*.pdf
 part1/part1_simulations.xlsx
 
 data/
