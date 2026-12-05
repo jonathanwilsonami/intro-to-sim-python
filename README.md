@@ -1,6 +1,6 @@
 # Introduction to Simulation in Python
 
-A term project for OR 542 (Stochastic Modeling and Simulation). It uses Monte Carlo methods in Python. Results are written up as reproducible Quarto reports.
+A term project for Stochastic Modeling and Simulation. It uses Monte Carlo methods in Python. Results are written up as reproducible Quarto reports.
 
 ## Setup
 
@@ -27,6 +27,9 @@ uv run quarto render part2/part2.qmd
 - Quarto – turns the `.qmd` files into PDFs 
 
 ## Generative AI Usage Statement
-Generative AI was used solely to assist with text generation and code development. All substantive problem-solving, critical thinking, learning, and technical decisions were my own. In this capacity, GenAI functioned primarily as a tool to accelerate implementation, translating my ideas, reasoning, and intent into written explanations and executable code.
+Generative AI (Claude Opus 5.5) was used as a tool to help write the Python code
+and draft parts of the report text. I chose the methods and scope of the analysis,
+directed and reviewed all code and writing, verified the results, and made the
+final decisions. I am responsible for all content in this report.
 
 Model: Claude Opus 5.5

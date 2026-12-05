@@ -1,6 +1,9 @@
 ---
-title: "OR 542 Term Project – Part 2: Investment Simulator"
+title: "Investment Portfolio Selection Using Monte Carlo Simulation"
 author: "Jonathan M Wilson"
+bibliography: ../references.bib
+csl: ../ieee.csl
+link-citations: true
 format:
   pdf:
     toc: false
@@ -21,54 +24,578 @@ import matplotlib.pyplot as plt
 from sim_utils import make_rng
 
 rng = make_rng()
-INITIAL = 1_000_000
-N_REPS = 100
+INITIAL = 1_000_000 # money to invest
+N_REPS = 10_000 # simulation replications per scenario
 ```
 
-# Model
+# Problem
 
-Annual return rates (independent each year):
+We have \$1,000,000 to invest and three mutual funds to choose from. Based on
+historical data, the annual return rate $R$ of each fund is
 
-- Fund A: Uniform(-40%, 60%)
-- Fund B: Normal(7%, 3%²)
-- Fund C: Uniform(6%, 8%)
+| Fund | Annual return $R$ | Mean | Std. dev. |
+|---|---|---|---|
+| A | Uniform(-40%, 60%) | 10% | 28.9% |
+| B | Normal(7%, 3%²) | 7% | 3% |
+| C | Uniform(6%, 8%) | 7% | 0.6% |
+
+The return in each year is independent of every other year. We also assume the
+three funds are independent of each other (one fund's return tells us nothing about
+another's), which matters when we mix funds in a portfolio. We use Monte Carlo
+simulation to find a good investment strategy that maximizes expected return while managing risk.
+
+# Overall Objectives
+
+1. **Compare the three funds over 3 years.** For each fund, estimate the expected
+   return, the probability of a profit above 25%, and the probability of losing 25%
+   or more of the money.
+2. **See how the answer changes with a longer horizon.** The assignment asks about 5
+   and 10 years; we look at every horizon from 1 to 20 years.
+3. **Evaluate the suggested split portfolios:**
+   - \$500k in A and \$500k in C
+   - \$600k in B and \$400k in C
+   - \$500k in A, \$300k in B, and \$200k in C
+
+4. **Search for the best investment split.** Test every split of the \$1,000,000 investment across the three
+   funds in 5% incremental steps to find the one with the highest expected return at an acceptable level of risk.
+5. **Final Recommendations.** Based on the simulation results and analysis, we recommend which funds are best to invest in, and how much to put in each. 
+
+# Method
+
+For one fund over 3 years, \$1 grows to
+
+$$
+\text{Total} = (1 + R_1)(1 + R_2)(1 + R_3),
+$$
+
+where $R_1, R_2, R_3$ are the returns in years 1, 2, and 3. Since we look at more than
+3 years (up to 20), we use the general form of this equation. If we invest an amount
+$W_0$ (\$1,000,000) for $n$ years, the value at the end is
+
+$$
+W_n = W_0 (1 + R_1)(1 + R_2) \cdots (1 + R_n),
+$$
+
+with one factor $(1 + R)$ for each year. With $W_0 = 1$ and $n = 3$, this is the
+3-year equation above. Here $R_1, \dots, R_n$ are the independent annual returns. The total return over the
+$n$ years is $W_n / W_0 - 1$. Each simulation replication draws $n$ annual returns
+and computes $W_n$. We run $N = 10{,}000$ replications for each scenario (more than the
+suggested 100 although this was probably overkill but I'm using Python and have plenty of RAM so why not?) and estimate:
+
+- **Mean return**: the average of the $N$ total returns
+- **Median return**: the middle value, i.e. what a "typical" outcome looks like
+- **Standard deviation of the return**: a measure of risk
+- **Probabilities**, such as $P(\text{profit} > 25\%)$, as the fraction of replications
+  where the event happens
+
+Because the years are independent, the expected final value is
+$E[W_n] = W_0 (1 + \mu)^n$, where $\mu$ is the fund's mean annual return. We compare
+this to the simulated mean as a check on the simulation.
 
 ```{python}
-# TODO
+# One year of returns for each fund (n = number of replications)
+def fund_a(n):
+    return rng.uniform(-0.40, 0.60, n)
+
+def fund_b(n):
+    return rng.normal(0.07, 0.03, n)
+
+def fund_c(n):
+    return rng.uniform(0.06, 0.08, n)
+
+# Mean annual return of each fund, for the theory check
+MEAN_RETURN = {"A": 0.10, "B": 0.07, "C": 0.07}
+
+
+def simulate(fund, years, amount=INITIAL):
+    """Return N_REPS simulated final values of `amount` invested in `fund`."""
+    value = np.full(N_REPS, float(amount))
+    for year in range(years):
+        value = value * (1 + fund(N_REPS))
+    return value
+
+
+def summarize(final_value):
+    """Summary statistics of the total return for one scenario."""
+    ret = final_value / INITIAL - 1
+    return {
+        "Mean return (%)": 100 * ret.mean(),
+        "Median return (%)": 100 * np.median(ret),
+        "Std. dev. of return (%)": 100 * ret.std(ddof=1),
+        "P(profit > 25%)": np.mean(ret > 0.25),
+        "P(lose 25% or more)": np.mean(ret <= -0.25),
+        "P(lose money)": np.mean(ret < 0),
+    }
 ```
 
-# (a) Fund A for 3 years
+# Comparing the three funds over 3 years
+
+We invest the full \$1,000,000 in a single fund for 3 years.
 
 ```{python}
-# TODO
-```
+years = 3
 
-# (b) Funds B and C, and comparison
+final_a = simulate(fund_a, years)
+final_b = simulate(fund_b, years)
+final_c = simulate(fund_c, years)
+
+results_3yr = pd.DataFrame({
+    "A": summarize(final_a),
+    "B": summarize(final_b),
+    "C": summarize(final_c),
+})
+
+# Theory check: E[total return] = (1 + mu)^n - 1
+results_3yr.loc["Theoretical mean return (%)"] = [
+    100 * ((1 + MEAN_RETURN[f]) ** years - 1) for f in ["A", "B", "C"]
+]
+
+results_3yr.round(3)
+```
 
 ```{python}
-# TODO
+#| fig-cap: "Distribution of the 3-year total return for each fund (10,000 replications). Dashed lines mark a 25% loss and a 25% profit."
+#| fig-height: 5
+returns = {
+    "A": final_a / INITIAL - 1,
+    "B": final_b / INITIAL - 1,
+    "C": final_c / INITIAL - 1,
+}
+colors = {"A": "#257de0", "B": "#f47230", "C": "#00b894"}
+bins = np.linspace(-0.8, 3.0, 77)   # 5% wide bins
+
+fig, axes = plt.subplots(3, 1, sharex=True)
+for ax, fund in zip(axes, ["A", "B", "C"]):
+    ax.hist(100 * returns[fund], bins=100 * bins, color=colors[fund])
+    ax.axvline(-25, color="gray", linestyle="--", linewidth=1)
+    ax.axvline(25, color="gray", linestyle="--", linewidth=1)
+    ax.set_title(f"Fund {fund}", loc="left", fontsize=10)
+    ax.set_ylabel("Count")
+    ax.spines[["top", "right"]].set_visible(False)
+axes[-1].set_xlabel("3-year total return (%)")
+plt.tight_layout()
+plt.show()
 ```
 
-# (c) 5 and 10 year horizons
+## Results
+
+The simulated mean returns are within a fraction of a percent of the theoretical
+values, so the simulation behaves as expected.
+
+- **Fund A** has the highest expected return (about 33% over 3 years) and the best
+  chance of a profit above 25% (about 47%), but it is very risky. Its standard
+  deviation is about 62%, there is about an 18% chance of losing 25% or more of the
+  money, and about a 36% chance of losing money at all. Its median return (about 21%)
+  is well below its mean: a few very large gains pull the average up, and a typical
+  outcome is actually slightly *worse* than fund C.
+- **Funds B and C** have the same expected return (about 22.5%), but C is far less
+  risky (standard deviation about 1% versus 6%). C's 3-year return always fell in a
+  narrow band of roughly 19% to 26%, while B's ranged from about 2% to 45%. Neither
+  fund lost money in any of the 10,000 replications.
+- C almost never makes a profit above 25% (about 1% of the time), while B does so
+  about 33% of the time. This is not an advantage for B: it comes from B's extra
+  spread, which also gives it an equal chance of earning less than C.
+
+## Recommendation for a 3-year investment
+
+Fund C is a better choice than fund B: both have the same expected return, and C has
+much less risk. So the real choice is between A and C.
+
+- An investor who **cannot afford to lose money** should choose **fund C**. It gives a
+  nearly guaranteed return of about 22.5% with no meaningful chance of loss.
+- An investor who **can accept large losses** for a higher average return might choose
+  fund A, which earns about 10 percentage points more on average. However, the extra
+  return comes with about a 36% chance of losing money, and a typical (median) outcome
+  that is no better than C.
+
+For most investors, especially with \$1,000,000 over a short 3-year period, we
+recommend **fund C**. The sections below test whether this changes over longer
+horizons or with a mix of funds.
+
+# Simulating many scenarios at once
+
+The value of an investment from one year to the next is a **Markov chain**: next
+year's value depends only on this year's value and next year's return,
+
+$$
+W_{n+1} = W_n (1 + R_{n+1}),
+$$
+
+not on how we got to $W_n$. So we can simulate each fund year by year, and a single
+20-year path gives us the value at *every* horizon from 1 to 20 years. We simulate
+10,000 paths of 20 years for each fund, and record the growth of \$1 after each year.
+
+When we split the money across funds, we assume each fund's share is left alone
+(no rebalancing), so the final value is the sum of the parts:
+
+$$
+W_n = a\,G^A_n + b\,G^B_n + c\,G^C_n,
+$$
+
+where $a$, $b$, $c$ are the dollar amounts in funds A, B, C, and $G^A_n$ is the growth
+of \$1 in fund A after $n$ years. Every scenario below uses the **same** simulated
+paths (common random numbers). This greatly reduces (but does not eliminate)
+simulation noise when comparing scenarios, so differences mostly come from the
+choices we make.
 
 ```{python}
-# TODO
+MAX_YEARS = 20
+
+
+def simulate_growth(fund):
+    """Growth of $1 in `fund` after years 1..MAX_YEARS.
+    Rows are replications, columns are years."""
+    yearly_returns = fund((N_REPS, MAX_YEARS))
+    return np.cumprod(1 + yearly_returns, axis=1)
+
+
+growth = {
+    "A": simulate_growth(fund_a),
+    "B": simulate_growth(fund_b),
+    "C": simulate_growth(fund_c),
+}
+
+
+def portfolio_value(amounts, years):
+    """Final values when amounts[fund] dollars are put in each fund for `years` years."""
+    total = np.zeros(N_REPS)
+    for fund, amount in amounts.items():
+        total = total + amount * growth[fund][:, years - 1]
+    return total
+
+
+def short_names(table):
+    """Shorter column names so wide tables fit on the page."""
+    return table.rename(columns={
+        "Mean return (%)": "Mean (%)",
+        "Median return (%)": "Median (%)",
+        "Std. dev. of return (%)": "Std. dev. (%)",
+        "P(profit > 25%)": "P(profit>25%)",
+        "P(lose 25% or more)": "P(lose>=25%)",
+        "P(lose money)": "P(loss)",
+    })
 ```
 
-# (d) Mixed portfolios: A/C 50-50 and B/C 60-40
+# Longer horizons: 1 to 20 years
+
+We now invest the full \$1,000,000 in a single fund and look at every horizon from 1
+to 20 years.
 
 ```{python}
-# TODO
+rows = []
+for years in range(1, MAX_YEARS + 1):
+    for fund in ["A", "B", "C"]:
+        row = {"Years": years, "Fund": fund}
+        row.update(summarize(portfolio_value({fund: INITIAL}, years)))
+        rows.append(row)
+
+by_year = pd.DataFrame(rows)
+
+# Results for 3, 5, and 10 years
+key_years = by_year[by_year["Years"].isin([3, 5, 10])]
+short_names(key_years.set_index("Years")).round(3)
 ```
 
-# (e) A/B/C 50-30-20
+The 3-year rows differ slightly from the previous section because they come from a
+new set of random numbers; the differences are simulation noise.
 
 ```{python}
-# TODO
+#| fig-cap: "Mean and median total return of each fund for horizons of 1 to 20 years."
+#| fig-height: 3.5
+fig, axes = plt.subplots(1, 2, sharey=True, figsize=(8, 3.5))
+for fund in ["A", "B", "C"]:
+    data = by_year[by_year["Fund"] == fund]
+    axes[0].plot(data["Years"], data["Mean return (%)"], color=colors[fund],
+                 linewidth=2, label=f"Fund {fund}")
+    axes[1].plot(data["Years"], data["Median return (%)"], color=colors[fund],
+                 linewidth=2, label=f"Fund {fund}")
+axes[0].set_title("Mean return", loc="left", fontsize=10)
+axes[1].set_title("Median (typical) return", loc="left", fontsize=10)
+axes[0].set_ylabel("Total return (%)")
+for ax in axes:
+    ax.set_xlabel("Years invested")
+    ax.set_xticks([1, 5, 10, 15, 20])
+    ax.spines[["top", "right"]].set_visible(False)
+axes[0].legend(frameon=False)
+plt.tight_layout()
+plt.show()
 ```
-
-# (f) Recommendation
 
 ```{python}
-# TODO
+#| fig-cap: "Probability of losing money and of a profit above 25% for horizons of 1 to 20 years."
+#| fig-height: 3.5
+fig, axes = plt.subplots(1, 2, sharey=True, figsize=(8, 3.5))
+for fund in ["A", "B", "C"]:
+    data = by_year[by_year["Fund"] == fund]
+    axes[0].plot(data["Years"], data["P(lose money)"], color=colors[fund],
+                 linewidth=2, label=f"Fund {fund}")
+    axes[1].plot(data["Years"], data["P(profit > 25%)"], color=colors[fund],
+                 linewidth=2, label=f"Fund {fund}")
+axes[0].set_title("P(lose money)", loc="left", fontsize=10)
+axes[1].set_title("P(profit > 25%)", loc="left", fontsize=10)
+axes[0].set_ylabel("Probability")
+for ax in axes:
+    ax.set_xlabel("Years invested")
+    ax.set_xticks([1, 5, 10, 15, 20])
+    ax.spines[["top", "right"]].set_visible(False)
+axes[1].legend(frameon=False)
+plt.tight_layout()
+plt.show()
 ```
+
+## Why fund A's typical outcome falls behind
+
+Fund A's average return is higher than what a typical investor earns. This happens
+because losses compound: a 40% loss requires a 67% gain to recover. To show this
+effect, we calculate the **typical annual growth rate**, the steady annual return
+that would turn \$1 into the median value after 20 years:
+
+```{python}
+typical_growth = {}
+for fund in ["A", "B", "C"]:
+    median_20yr = np.median(growth[fund][:, MAX_YEARS - 1])
+    typical_growth[fund] = 100 * (median_20yr ** (1 / MAX_YEARS) - 1)
+
+pd.Series(typical_growth, name="Typical annual growth (%)").round(2)
+```
+
+Fund A averages 10% a year, but its typical growth is only about 6% a year, less than
+the 7% of funds B and C.
+
+## Results for longer horizons
+
+- **Fund A** keeps the highest mean return at every horizon, and its chance of losing
+  money falls as the horizon grows (about 40% after 1 year, 32% after 5 years, 25%
+  after 10 years and 18% after 20 years). But the risk never goes away, and because
+  its typical growth is only about 6% a year, its **median** return falls further
+  behind B and C the longer we invest (about 83% versus 97% after 10 years).
+- **Funds B and C** grow at almost exactly 7% a year (about 40% after 5 years and 97%
+  after 10 years). Fund C never lost money. Fund B lost money in about 1% of
+  replications after 1 year, 0.1% after 2 years, and never after that. C remains the
+  safer of the two.
+- **Recommendation:** for a single fund, C is still the best choice for 5 or 10 years.
+  A longer horizon makes fund A less risky, but not enough to choose it alone. It does
+  make A more attractive as *part* of a portfolio, which we look at next.
+
+# Mixed portfolios
+
+## The suggested portfolios
+
+We compare the three suggested splits with putting everything in fund C, for 3, 5,
+and 10 years.
+
+```{python}
+portfolios = {
+    "C only": {"C": 1_000_000},
+    "A/C 500k/500k": {"A": 500_000, "C": 500_000},
+    "B/C 600k/400k": {"B": 600_000, "C": 400_000},
+    "A/B/C 500k/300k/200k": {"A": 500_000, "B": 300_000, "C": 200_000},
+}
+
+rows = []
+for years in [3, 5, 10]:
+    for name, amounts in portfolios.items():
+        row = {"Years": years, "Portfolio": name}
+        row.update(summarize(portfolio_value(amounts, years)))
+        rows.append(row)
+
+portfolio_table = pd.DataFrame(rows).drop(columns="Median return (%)")  # to fit the page
+short_names(portfolio_table.set_index("Years")).round(3)
+```
+
+- **A/C 500k/500k** raises the mean 3-year return from about 22.5% to about 28%, but
+  gives about a 20% chance of losing money over 3 years. Over 10 years, the chance of
+  a loss drops to almost zero, because the half in fund C nearly doubles and covers
+  most losses in fund A.
+- **B/C 600k/400k** has the same mean as C alone, but more risk. It is worse than
+  putting everything in C.
+- **A/B/C 500k/300k/200k** gives almost exactly the same results as A/C 500k/500k.
+  Funds B and C have the same mean, so moving money from C to B adds risk without
+  adding return.
+
+## Searching for the best split
+
+Rather than testing only a few splits, we test **every** split of the \$1,000,000 in
+steps of 5% (\$50,000), for every horizon from 1 to 20 years. Basically we want to do a **grid search** which is a brute-force approach. To do this we need a way to divide the investment among the three funds using the increments of 5%. 
+There are $100/5 = 20$ investment units to distribute among the three funds, and a fund can
+receive zero units. Using the stars-and-bars formula [@wiki-stars-and-bars], the
+number of possible portfolios is
+
+$$
+\binom{20 + 3 - 1}{3 - 1} = \binom{22}{2}
+= \frac{22 \times 21}{2} = 231.
+$$
+
+We choose two divider positions
+among 20 units and two dividers to separate the allocations to A, B, and C. Testing
+these 231 portfolios at each of 20 investment horizons gives $231 \times 20 = 4{,}620$
+scenarios. Each scenario is one portfolio evaluated at one horizon.
+
+**Evaluation criteria.** Maximizing the mean return alone is not useful: the mean
+always goes up as we move money into fund A, so the "best" portfolio would always be
+100% in A, with its large chance of loss. Instead, we look for the portfolio with the
+**highest mean return whose chance of losing money is at most 5%**. The 5% limit is an assumption I made about how much risk the investor will accept; the same search could be
+repeated with a stricter or looser limit but due to time constraints we only consider the 5% limit.
+
+```{python}
+rows = []
+
+# stars-and-bars formula
+for years in range(1, MAX_YEARS + 1):
+    for pct_a in range(0, 101, 5):              # 0%, 5%, ..., 100% in fund A
+        for pct_b in range(0, 101 - pct_a, 5):  # what is left can go to B ...
+            pct_c = 100 - pct_a - pct_b         # ... and the rest goes to C
+            amounts = {"A": pct_a / 100 * INITIAL, "B": pct_b / 100 * INITIAL,
+                       "C": pct_c / 100 * INITIAL}
+            row = {"Years": years, "A (%)": pct_a, "B (%)": pct_b, "C (%)": pct_c}
+            row.update(summarize(portfolio_value(amounts, years)))
+            rows.append(row)
+
+grid = pd.DataFrame(rows)
+```
+
+**Leaving out fund B.** Funds B and C have the same mean return, but B's returns are
+about five times as spread out. Because the funds are independent, a *small* amount
+of B can still lower the risk slightly through diversification (for example, 5% B /
+95% C has a slightly smaller standard deviation than C alone), so B is not always
+worse. But any such benefit is tiny. To keep the search simple, we pick the best
+portfolio from the A + C splits only, and then check below that allowing money in B
+would not have helped.
+
+```{python}
+def best_portfolio(years, max_loss_prob):
+    """Highest-mean A + C portfolio with P(lose money) <= max_loss_prob."""
+    ok = grid[(grid["Years"] == years) & (grid["B (%)"] == 0)
+              & (grid["P(lose money)"] <= max_loss_prob)]
+    return ok.sort_values("Mean return (%)").iloc[-1]
+
+
+best = pd.DataFrame([best_portfolio(years, 0.05) for years in [1, 3, 5, 10, 20]])
+best["Years"] = best["Years"].astype(int)
+columns = ["A (%)", "C (%)", "Mean return (%)", "Median return (%)", "P(lose money)"]
+short_names(best.set_index("Years")[columns]).round(3)
+```
+
+```{python}
+# Check: how much higher could the mean be if we also allowed money in fund B?
+gains = []
+for years in range(1, MAX_YEARS + 1):
+    ok = grid[(grid["Years"] == years) & (grid["P(lose money)"] <= 0.05)]
+    best_mean = best_portfolio(years, 0.05)["Mean return (%)"]
+    gains.append(ok["Mean return (%)"].max() - best_mean)
+
+print(f"Largest gain from allowing fund B: {max(gains):.3f} percentage points")
+```
+
+```{python}
+#| fig-cap: "Every 3-year portfolio tested (gray). The blue line shows the A + C mixes (no money in B). Adding A raises the mean return but also the chance of losing money."
+#| fig-height: 4
+grid_3yr = grid[grid["Years"] == 3]
+mixes_ac = grid_3yr[grid_3yr["B (%)"] == 0]
+
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.scatter(grid_3yr["P(lose money)"], grid_3yr["Mean return (%)"],
+           color="lightgray", s=12, label="All portfolios")
+ax.plot(mixes_ac["P(lose money)"], mixes_ac["Mean return (%)"],
+        color=colors["A"], linewidth=2, label="A + C mixes")
+
+# Label a few portfolios
+labels = {(0, 0): "C only", (30, 0): "30% A, 70% C", (50, 0): "50% A, 50% C",
+          (100, 0): "A only"}
+for (a, b), text in labels.items():
+    point = grid_3yr[(grid_3yr["A (%)"] == a) & (grid_3yr["B (%)"] == b)].iloc[0]
+    ax.scatter(point["P(lose money)"], point["Mean return (%)"], color="black", s=20,
+               zorder=3)
+    ax.annotate(text, (point["P(lose money)"], point["Mean return (%)"]),
+                xytext=(6, -10), textcoords="offset points", fontsize=8)
+
+ax.set_xlabel("P(lose money) over 3 years")
+ax.set_ylabel("Mean 3-year return (%)")
+ax.spines[["top", "right"]].set_visible(False)
+ax.legend(frameon=False, loc="lower right")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| fig-cap: "Best share of the money to put in fund A for each horizon, with at most a 5% chance of losing money. The rest goes in fund C."
+#| fig-height: 3.5
+best_a = [best_portfolio(years, 0.05)["A (%)"] for years in range(1, MAX_YEARS + 1)]
+
+fig, ax = plt.subplots(figsize=(7, 3.5))
+ax.plot(range(1, MAX_YEARS + 1), best_a, color=colors["A"], linewidth=2)
+ax.set_xlabel("Years invested")
+ax.set_ylabel("Best share in fund A (%)")
+ax.set_xticks([1, 5, 10, 15, 20])
+ax.set_ylim(0, 100)
+ax.spines[["top", "right"]].set_visible(False)
+plt.tight_layout()
+plt.show()
+```
+
+## Results of the search
+
+- **Fund B does not help.** Allowing money in B would raise the best mean return by
+  at most about 0.001 percentage points at any horizon, which is simulation noise.
+  So leaving B out costs essentially nothing.
+- **The best portfolio is a mix of A and C**, and the share in A depends on the
+  horizon. With a 5% limit on the chance of losing money, the best split is about
+  30% A / 70% C for 3 years, 40% A / 60% C for 5 years, 60% A / 40% C for 10 years,
+  and 80% A / 20% C for 20 years.
+- Mixing in some A is close to "free" in a typical year. For 3 years, the 30% A /
+  70% C portfolio has about the same median return as C alone (about 22.5%), but a
+  higher mean (about 26% versus 22.5%), because it keeps some of A's upside while
+  C's steady growth protects against most of A's losses.
+
+# Final recommendation
+
+- **Do not use fund B.** On its own it has the same expected return as fund C with
+  much more risk, and adding it to an A + C mix makes almost no difference.
+- **Do not put everything in fund A.** It has the highest mean return, but a large
+  chance of losing money at every horizon (about 35% over 3 years and 25% over 10
+  years), and its typical growth (about 6% a year) is lower than fund C's.
+- **Use fund C as the core of the investment, and add fund A for upside.** The longer
+  the money can stay invested, the more of it can go into fund A.
+
+Assuming we can accept at most a 5% chance of ending with less than we started with,
+our recommended split of the \$1,000,000 is:
+
+| Horizon | Fund A | Fund B | Fund C |
+|---|---|---|---|
+| 3 years | \$300,000 | \$0 | \$700,000 |
+| 5 years | \$400,000 | \$0 | \$600,000 |
+| 10 years | \$600,000 | \$0 | \$400,000 |
+| 20 years | \$800,000 | \$0 | \$200,000 |
+
+# Limitations and future research
+
+- **More risk analysis.** We measured risk mainly by the chance of losing money.
+  Other measures, could reveal more about the potential severity of losses.
+- **Sensitivity analysis.** The results depend on the 5% loss limit and on the
+  assumed return distributions. Repeating the search with other limits, or with
+  slightly different means and spreads for each fund, would show how robust the
+  recommendation is.
+- **Correlated funds.** We assumed the funds are independent. In the real world,
+  investments tend to move together with the overall market, so losses in A, B and
+  C could happen in the same years. This would reduce the benefit of mixing funds.
+- **Returns from year to year.** We assumed each year's return is independent of
+  the last. Real markets have good and bad periods that can last several years.
+- **Rebalancing and costs.** We assumed the money stays where it is first invested,
+  with no fees or taxes. Rebalancing each year to keep the same split, and including
+  costs, could change the best portfolio.
+- **Simulation error.** Each probability is an estimate from 10,000 replications,
+  so it has some sampling error. In a future analysis, we might use confidence intervals and
+  dynamic sampling allocation [@shi2022dynamic], which spends extra replications
+  only on portfolios whose feasibility is still uncertain.
+
+# Use of Generative AI
+
+Generative AI (Claude Opus 5.5) was used as a tool to help write the Python code
+and draft parts of the report text. I chose the methods and scope of the analysis,
+directed and reviewed all code and writing, verified the results, and made the
+final decisions. I am responsible for all content in this report.
+
+# References
+
+::: {#refs}
+:::
